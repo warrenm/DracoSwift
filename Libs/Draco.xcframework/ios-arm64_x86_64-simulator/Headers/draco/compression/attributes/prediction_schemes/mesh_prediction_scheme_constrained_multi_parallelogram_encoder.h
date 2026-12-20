@@ -47,22 +47,22 @@ class MeshPredictionSchemeConstrainedMultiParallelogramEncoder
   using CornerTable = typename MeshDataT::CornerTable;
 
   explicit MeshPredictionSchemeConstrainedMultiParallelogramEncoder(
-      const PointAttribute *attribute)
+      const PointAttribute* attribute)
       : MeshPredictionSchemeEncoder<DataTypeT, TransformT, MeshDataT>(
             attribute),
         selected_mode_(Mode::OPTIMAL_MULTI_PARALLELOGRAM) {}
   MeshPredictionSchemeConstrainedMultiParallelogramEncoder(
-      const PointAttribute *attribute, const TransformT &transform,
-      const MeshDataT &mesh_data)
+      const PointAttribute* attribute, const TransformT& transform,
+      const MeshDataT& mesh_data)
       : MeshPredictionSchemeEncoder<DataTypeT, TransformT, MeshDataT>(
             attribute, transform, mesh_data),
         selected_mode_(Mode::OPTIMAL_MULTI_PARALLELOGRAM) {}
 
   bool ComputeCorrectionValues(
-      const DataTypeT *in_data, CorrType *out_corr, int size,
-      int num_components, const PointIndex *entry_to_point_id_map) override;
+      const DataTypeT* in_data, CorrType* out_corr, int size,
+      int num_components, const PointIndex* entry_to_point_id_map) override;
 
-  bool EncodePredictionData(EncoderBuffer *buffer) override;
+  bool EncodePredictionData(EncoderBuffer* buffer) override;
 
   PredictionSchemeMethod GetPredictionMethod() const override {
     return MESH_PREDICTION_CONSTRAINED_MULTI_PARALLELOGRAM;
@@ -107,7 +107,7 @@ class MeshPredictionSchemeConstrainedMultiParallelogramEncoder
     // configuration.
     int residual_error;
 
-    bool operator<(const Error &e) const {
+    bool operator<(const Error& e) const {
       if (num_bits < e.num_bits) {
         return true;
       }
@@ -121,8 +121,8 @@ class MeshPredictionSchemeConstrainedMultiParallelogramEncoder
   // Computes error for predicting |predicted_val| instead of |actual_val|.
   // Error is computed as the number of bits needed to encode the difference
   // between the values.
-  Error ComputeError(const DataTypeT *predicted_val,
-                     const DataTypeT *actual_val, int *out_residuals,
+  Error ComputeError(const DataTypeT* predicted_val,
+                     const DataTypeT* actual_val, int* out_residuals,
                      int num_components) {
     Error error;
 
@@ -167,12 +167,12 @@ class MeshPredictionSchemeConstrainedMultiParallelogramEncoder
 template <typename DataTypeT, class TransformT, class MeshDataT>
 bool MeshPredictionSchemeConstrainedMultiParallelogramEncoder<
     DataTypeT, TransformT, MeshDataT>::
-    ComputeCorrectionValues(const DataTypeT *in_data, CorrType *out_corr,
+    ComputeCorrectionValues(const DataTypeT* in_data, CorrType* out_corr,
                             int size, int num_components,
-                            const PointIndex * /* entry_to_point_id_map */) {
+                            const PointIndex* /* entry_to_point_id_map */) {
   this->transform().Init(in_data, size, num_components);
-  const CornerTable *const table = this->mesh_data().corner_table();
-  const std::vector<int32_t> *const vertex_to_data_map =
+  const CornerTable* const table = this->mesh_data().corner_table();
+  const std::vector<int32_t>* const vertex_to_data_map =
       this->mesh_data().vertex_to_data_map();
 
   // Predicted values for all simple parallelograms encountered at any given
@@ -200,7 +200,7 @@ bool MeshPredictionSchemeConstrainedMultiParallelogramEncoder<
 
   // Bit-field used for computing permutations of excluded edges
   // (parallelograms).
-  bool exluded_parallelograms[kMaxNumParallelograms];
+  bool excluded_parallelograms[kMaxNumParallelograms];
 
   // Data about the number of used parallelogram and total number of available
   // parallelogram for each context. Used to compute overhead needed for storing
@@ -291,12 +291,12 @@ bool MeshPredictionSchemeConstrainedMultiParallelogramEncoder<
          num_used_parallelograms <= num_parallelograms;
          ++num_used_parallelograms) {
       // Mark all parallelograms as excluded.
-      std::fill(exluded_parallelograms,
-                exluded_parallelograms + num_parallelograms, true);
+      std::fill(excluded_parallelograms,
+                excluded_parallelograms + num_parallelograms, true);
       // TODO(draco-eng) maybe this should be another std::fill.
       // Mark the first |num_used_parallelograms| as not excluded.
       for (int j = 0; j < num_used_parallelograms; ++j) {
-        exluded_parallelograms[j] = false;
+        excluded_parallelograms[j] = false;
       }
       // Permute over the excluded edges and compute error for each
       // configuration (permutation of excluded parallelograms).
@@ -307,7 +307,7 @@ bool MeshPredictionSchemeConstrainedMultiParallelogramEncoder<
         }
         uint8_t configuration = 0;
         for (int j = 0; j < num_parallelograms; ++j) {
-          if (exluded_parallelograms[j]) {
+          if (excluded_parallelograms[j]) {
             continue;
           }
           for (int c = 0; c < num_components; ++c) {
@@ -322,15 +322,13 @@ bool MeshPredictionSchemeConstrainedMultiParallelogramEncoder<
         }
         error = ComputeError(multi_pred_vals.data(), in_data + dst_offset,
                              &current_residuals[0], num_components);
-        if (num_parallelograms > 0) {
-          const int64_t new_overhead_bits = ComputeOverheadBits(
-              total_used_parallelograms[num_parallelograms - 1] +
-                  num_used_parallelograms,
-              total_parallelograms[num_parallelograms - 1]);
+        const int64_t new_overhead_bits = ComputeOverheadBits(
+            total_used_parallelograms[num_parallelograms - 1] +
+                num_used_parallelograms,
+            total_parallelograms[num_parallelograms - 1]);
 
-          // Add overhead bits to the total error.
-          error.num_bits += new_overhead_bits;
-        }
+        // Add overhead bits to the total error.
+        error.num_bits += new_overhead_bits;
         if (error < best_prediction.error) {
           best_prediction.error = error;
           best_prediction.configuration = configuration;
@@ -340,8 +338,9 @@ bool MeshPredictionSchemeConstrainedMultiParallelogramEncoder<
           best_prediction.residuals.assign(current_residuals.begin(),
                                            current_residuals.end());
         }
-      } while (std::next_permutation(
-          exluded_parallelograms, exluded_parallelograms + num_parallelograms));
+      } while (
+          std::next_permutation(excluded_parallelograms,
+                                excluded_parallelograms + num_parallelograms));
     }
     if (num_parallelograms > 0) {
       total_used_parallelograms[num_parallelograms - 1] +=
@@ -380,8 +379,8 @@ bool MeshPredictionSchemeConstrainedMultiParallelogramEncoder<
 
 template <typename DataTypeT, class TransformT, class MeshDataT>
 bool MeshPredictionSchemeConstrainedMultiParallelogramEncoder<
-    DataTypeT, TransformT, MeshDataT>::EncodePredictionData(EncoderBuffer
-                                                                *buffer) {
+    DataTypeT, TransformT, MeshDataT>::EncodePredictionData(EncoderBuffer*
+                                                                buffer) {
   // Encode selected edges using separate rans bit coder for each context.
   for (int i = 0; i < kMaxNumParallelograms; ++i) {
     // |i| is the context based on the number of available parallelograms, which
